@@ -123,9 +123,9 @@ pytest -v
 
 The Vercel project uses the FastAPI preset and Python 3.12. Runtime dependencies are declared in `pyproject.toml`; keep them in sync with `requirements.txt`.
 
-Before deploying, restore the missing `app/data/seed_data.py` and `app/data/generate_pdf.py` source modules (and any required package files). They are imported by the application and tests but were not included in the repository. Set `GEMINI_API_KEY` in Vercel project settings for the environments you intend to use; do not commit it to Git.
+Set `GEMINI_API_KEY` in Vercel project settings for the environments you intend to use; do not commit it to Git.
 
-Vercel Functions have a read-only application filesystem. Database and generated document paths must be configured or changed to use writable `/tmp` storage. Files there are temporary and isolated per function instance; use an external persistent store for real enterprise data. The API currently has no authentication or rate limiting and should not be exposed publicly with sensitive data or a billable API key until those protections are added.
+On Vercel, the sample SQLite database and generated handbook use `/tmp/multiagent` because the application filesystem is read-only. These files and the in-memory cache are temporary and isolated per function instance; use an external persistent store for real enterprise data. The API currently has no authentication or rate limiting and should not be exposed publicly with sensitive data or a billable API key until those protections are added.
 
 ## API Endpoints
 
