@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager
 import json
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, field_validator
 from sse_starlette.sse import EventSourceResponse
@@ -11,6 +11,7 @@ from sse_starlette.sse import EventSourceResponse
 from app.data.seed_data import init_database
 from app.models import QueryResponse
 from app.orchestrator import orchestrator
+from app.security import authorize_query
 
 
 @asynccontextmanager
@@ -23,6 +24,9 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
     yield
+    pool = getattr(app.state, "rate_limit_pool", None)
+    if pool is not None:
+        await pool.close()
     await orchestrator.close()
 
 
@@ -50,7 +54,7 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/query", response_model=QueryResponse)
+@app.post("/api/query", response_model=QueryResponse, dependencies=[Depends(authorize_query)])
 async def query_sync(req: QueryRequest) -> QueryResponse:
     try:
         return await orchestrator.run(req.query)
@@ -58,7 +62,7 @@ async def query_sync(req: QueryRequest) -> QueryResponse:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
-@app.post("/api/query/stream")
+@app.post("/api/query/stream", dependencies=[Depends(authorize_query)])
 async def query_stream(req: QueryRequest) -> EventSourceResponse:
     async def event_generator():
         try:
@@ -101,7 +105,10 @@ async def index() -> str:
 <body>
   <h1>Multi-Agent Enterprise Intelligence (Gemini)</h1>
   <p class="sub">Chunked PDF RAG + Read-Only SQL + Web Research + Reasoning + Fact-Checking</p>
+  <label for="api-key">API key</label>
+  <input id="api-key" type="password" autocomplete="off" placeholder="Enter your query API key" required style="display: block; width: 100%; box-sizing: border-box; margin-top: 8px;" />
   <form id="qform">
+    <label for="qinput" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);">Your question</label>
     <input id="qinput" placeholder="Ask an enterprise question..." required />
     <button type="submit">Ask</button>
   </form>
@@ -116,6 +123,7 @@ async def index() -> str:
   <script>
     const form = document.getElementById('qform');
     const input = document.getElementById('qinput');
+    const apiKey = document.getElementById('api-key');
     const metaEl = document.getElementById('meta');
     const ansEl = document.getElementById('answer');
 
@@ -132,11 +140,27 @@ async def index() -> str:
       metaEl.hidden = false;
       metaEl.textContent = 'Routing & running agents in parallel...';
 
-      const res = await fetch('/api/query/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: input.value })
-      });
+      if (!apiKey.value) {
+        metaEl.textContent = 'Enter your API key to send a query.';
+        apiKey.focus();
+        return;
+      }
+      let res;
+      try {
+        res = await fetch('/api/query/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey.value },
+          body: JSON.stringify({ query: input.value })
+        });
+      } catch {
+        metaEl.textContent = 'Unable to reach the API. Please try again.';
+        return;
+      }
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        metaEl.textContent = typeof error.detail === 'string' ? error.detail : 'Request failed.';
+        return;
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

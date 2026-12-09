@@ -88,6 +88,12 @@ MultiAgent/
 
 ---
 
+## API access
+
+Set `QUERY_API_KEY` to a unique, randomly generated secret of at least 32 characters and configure `DATABASE_URL` with the connected Neon database. Send `Authorization: Bearer <your-api-key>` with requests to `/api/query` and `/api/query/stream`, or enter the key in the browser form. The browser does not persist the key.
+
+Both endpoints share a limit of 30 authenticated queries per 60 seconds across instances; adjust `QUERY_RATE_LIMIT` if needed. Requests exceeding the limit return HTTP 429 and a `Retry-After` header. Missing authentication or unavailable rate-limit storage fails closed. `/health` remains public. This shared-key limit does not throttle unauthenticated traffic; use an edge firewall for broader abuse protection.
+
 ## Quick Start
 
 ### 1. Clone & Install Dependencies

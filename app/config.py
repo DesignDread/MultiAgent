@@ -1,5 +1,6 @@
 import os
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,9 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = ""
+    query_api_key: str = ""
+    database_url: str = ""
+    query_rate_limit: int = Field(default=30, ge=1, le=100000)
     fast_model: str = "gemini-2.5-flash-lite"
     reasoning_model: str = "gemini-2.5-flash-lite"
     embedding_model: str = "text-embedding-004"
