@@ -119,6 +119,14 @@ pytest -v
 
 ---
 
+## Vercel deployment
+
+The Vercel project uses the FastAPI preset and Python 3.12. Runtime dependencies are declared in `pyproject.toml`; keep them in sync with `requirements.txt`.
+
+Set `GEMINI_API_KEY` in Vercel project settings for the environments you intend to use; do not commit it to Git.
+
+On Vercel, the sample SQLite database and generated handbook use `/tmp/multiagent` because the application filesystem is read-only. These files and the in-memory cache are temporary and isolated per function instance; use an external persistent store for real enterprise data. The API currently has no authentication or rate limiting and should not be exposed publicly with sensitive data or a billable API key until those protections are added.
+
 ## API Endpoints
 
 - `GET /` — Interactive browser UI with 1-click sample enterprise queries and live SSE streaming.

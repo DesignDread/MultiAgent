@@ -1,3 +1,5 @@
+import os
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -5,7 +7,7 @@ class Settings(BaseSettings):
     """Application configuration loaded from environment variables or .env."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", ".env.development.local"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -26,8 +28,8 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 3600
     cache_max_entries: int = 500
     llm_max_retries: int = 2
-    db_path: str = "data/enterprise.db"
-    docs_dir: str = "data/docs"
+    db_path: str = "/tmp/multiagent/enterprise.db" if os.getenv("VERCEL") else "data/enterprise.db"
+    docs_dir: str = "/tmp/multiagent/docs" if os.getenv("VERCEL") else "data/docs"
     chunk_size: int = 500
     chunk_overlap: int = 100
 
