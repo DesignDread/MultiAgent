@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator
 import hashlib
 import math
+import os
 from typing import TypeVar
 
 from google import genai
@@ -24,7 +25,8 @@ class GeminiClient:
     """Thin, resilient async wrapper around google.genai.Client."""
 
     def __init__(self, api_key: str | None = None) -> None:
-        self._api_key = api_key or settings.gemini_api_key
+        raw = api_key or settings.gemini_api_key or os.getenv("GEMINI_API_KEY", "")
+        self._api_key = raw.strip().strip('"').strip("'")
         self._client: genai.Client | None = None
 
     @property
