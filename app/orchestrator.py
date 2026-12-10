@@ -13,6 +13,7 @@ from app.agents.sql_agent import SQLDatabaseAgent
 from app.agents.web_research import WebResearchAgent
 from app.cache.semantic_cache import SemanticCache, semantic_cache
 from app.config import settings
+from app.llm.gemini_client import GeminiQuotaError
 from app.models import AgentResult, FactCheckResult, QueryResponse, RouteDecision
 
 
@@ -71,6 +72,8 @@ class EnterpriseOrchestrator:
         latencies: dict[str, float] = {}
 
         for name, res in zip(names, raw_results):
+            if isinstance(res, GeminiQuotaError):
+                raise res
             if isinstance(res, BaseException):
                 latencies[f"retrieval_{name}_error_ms"] = 0.0
                 continue
