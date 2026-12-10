@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = ""
-    fast_model: str = "gemini-2.5-flash-lite"
-    reasoning_model: str = "gemini-2.5-flash-lite"
+    fast_model: str = "gemini-3.5-flash-lite"
+    reasoning_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "text-embedding-004"
 
     # Strict per-agent timeouts (seconds) to bound tail latency
