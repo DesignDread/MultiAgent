@@ -119,7 +119,10 @@ async def index() -> str:
   <div class="chips">
     <button type="button" class="chip" data-q="What are our hybrid work days, home office stipend, and L&D allowance?">PDF RAG: Hybrid Work & Stipend</button>
     <button type="button" class="chip" data-q="Which project is At Risk and what is total Q2-2026 sales revenue across all regions?">SQL: Projects & Q2 Revenue</button>
-    <button type="button" class="chip" data-q="Compare North America Q2-2026 sales revenue and average deal size against our Q3 strategy targets.">Multi-Agent: SQL + PDF + Fact-Check</button>
+    <button type="button" class="chip" data-q="What was North America sales revenue in Q2-2026?">North America Q2 Revenue</button>
+    <button type="button" class="chip" data-q="What was the average deal size in North America in Q2-2026?">North America Q2 Deal Size</button>
+    <button type="button" class="chip" data-q="What is the Q3 strategy target for North America sales revenue?">Q3 Revenue Target</button>
+    <button type="button" class="chip" data-q="What is the Q3 strategy target for North America average deal size?">Q3 Deal Size Target</button>
     <button type="button" class="chip" data-q="What is our Tier-1 API uptime SLA, Sev-1 response timeline, and RTO/RPO?">PDF RAG: SLA & Incident Playbook</button>
   </div>
   <div id="meta" class="meta" hidden></div>
