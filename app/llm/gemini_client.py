@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 import hashlib
 import math
 import os
+import re
 from typing import TypeVar
 
 from google import genai
@@ -16,9 +17,39 @@ from app.config import settings
 T = TypeVar("T", bound=BaseModel)
 
 
+class GeminiQuotaError(Exception):
+    """A provider quota was exhausted; retry only after the suggested delay."""
+
+    def __init__(self, retry_after: float) -> None:
+        self.retry_after = max(1, math.ceil(retry_after))
+        super().__init__(
+            f"Gemini's request quota is exhausted. Please retry in {self.retry_after} seconds. "
+            "If this keeps happening, check your Gemini API quota and billing."
+        )
+
+
+def _is_quota_error(exc: Exception) -> bool:
+    return getattr(exc, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(exc).upper()
+
+
+def _quota_retry_delay(exc: Exception) -> float:
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict):
+        error = details.get("error", details)
+        if isinstance(error, dict):
+            for item in error.get("details", []):
+                if isinstance(item, dict) and item.get("@type", "").endswith("RetryInfo"):
+                    match = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(item.get("retryDelay", "")))
+                    if match:
+                        return float(match.group(1))
+    message = getattr(exc, "message", "") or ""
+    match = re.search(r"retry in\s+(\d+(?:\.\d+)?)s", message, re.IGNORECASE)
+    return float(match.group(1)) if match else 60.0
+
+
 def _is_transient_error(exc: Exception) -> bool:
     msg = str(exc).upper()
-    return any(code in msg for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+    return any(code in msg for code in ("503", "UNAVAILABLE"))
 
 
 class GeminiClient:
@@ -50,6 +81,12 @@ class GeminiClient:
                 return await coro_factory()
             except Exception as exc:
                 last_exc = exc
+                if _is_quota_error(exc):
+                    delay = _quota_retry_delay(exc)
+                    if attempt < settings.llm_max_retries and delay <= 2:
+                        await asyncio.sleep(delay)
+                        continue
+                    raise GeminiQuotaError(delay) from exc
                 if attempt < settings.llm_max_retries and _is_transient_error(exc):
                     await asyncio.sleep(0.4 * (2**attempt))
                     continue
@@ -122,9 +159,14 @@ class GeminiClient:
                 config=config,
             )
         )
-        async for chunk in stream:
-            if chunk.text:
-                yield chunk.text
+        try:
+            async for chunk in stream:
+                if chunk.text:
+                    yield chunk.text
+        except Exception as exc:
+            if _is_quota_error(exc):
+                raise GeminiQuotaError(_quota_retry_delay(exc)) from exc
+            raise
 
     async def embed_text(self, text: str) -> list[float]:
         """Compute an embedding vector via Gemini, falling back to local hashing if unavailable."""

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sse_starlette.sse import EventSourceResponse
 
 from app.data.seed_data import init_database
+from app.llm.gemini_client import GeminiQuotaError
 from app.models import QueryResponse
 from app.orchestrator import orchestrator
 
@@ -54,6 +55,10 @@ async def health() -> dict[str, str]:
 async def query_sync(req: QueryRequest) -> QueryResponse:
     try:
         return await orchestrator.run(req.query)
+    except GeminiQuotaError as exc:
+        raise HTTPException(
+            status_code=429, detail=str(exc), headers={"Retry-After": str(exc.retry_after)}
+        ) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -67,6 +72,11 @@ async def query_stream(req: QueryRequest) -> EventSourceResponse:
                     "event": event["event"],
                     "data": json.dumps(event["data"]),
                 }
+        except GeminiQuotaError as exc:
+            yield {
+                "event": "error",
+                "data": json.dumps({"error": str(exc), "retry_after": exc.retry_after}),
+            }
         except Exception as exc:
             yield {
                 "event": "error",
@@ -91,6 +101,7 @@ async def index() -> str:
     input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 1rem; }
     button { padding: 10px 18px; border-radius: 8px; border: 0; background: #3b82f6; color: white; font-weight: 600; cursor: pointer; }
     button:hover { background: #2563eb; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
     .chip { font-size: 0.8rem; padding: 6px 10px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; color: #cbd5e1; cursor: pointer; }
     .chip:hover { background: #334155; color: #fff; }
@@ -102,13 +113,16 @@ async def index() -> str:
   <h1>Multi-Agent Enterprise Intelligence (Gemini)</h1>
   <p class="sub">Chunked PDF RAG + Read-Only SQL + Web Research + Reasoning + Fact-Checking</p>
   <form id="qform">
-    <input id="qinput" placeholder="Ask an enterprise question..." required />
+    <input id="qinput" aria-label="Enterprise question" placeholder="Ask an enterprise question..." required />
     <button type="submit">Ask</button>
   </form>
   <div class="chips">
     <button type="button" class="chip" data-q="What are our hybrid work days, home office stipend, and L&D allowance?">PDF RAG: Hybrid Work & Stipend</button>
     <button type="button" class="chip" data-q="Which project is At Risk and what is total Q2-2026 sales revenue across all regions?">SQL: Projects & Q2 Revenue</button>
-    <button type="button" class="chip" data-q="Compare North America Q2-2026 sales revenue and average deal size against our Q3 strategy targets.">Multi-Agent: SQL + PDF + Fact-Check</button>
+    <button type="button" class="chip" data-q="What was North America sales revenue in Q2-2026?">North America Q2 Revenue</button>
+    <button type="button" class="chip" data-q="What was the average deal size in North America in Q2-2026?">North America Q2 Deal Size</button>
+    <button type="button" class="chip" data-q="What is the Q3 strategy target for North America sales revenue?">Q3 Revenue Target</button>
+    <button type="button" class="chip" data-q="What is the Q3 strategy target for North America average deal size?">Q3 Deal Size Target</button>
     <button type="button" class="chip" data-q="What is our Tier-1 API uptime SLA, Sev-1 response timeline, and RTO/RPO?">PDF RAG: SLA & Incident Playbook</button>
   </div>
   <div id="meta" class="meta" hidden></div>
@@ -118,6 +132,23 @@ async def index() -> str:
     const input = document.getElementById('qinput');
     const metaEl = document.getElementById('meta');
     const ansEl = document.getElementById('answer');
+    const queryButtons = document.querySelectorAll('#qform button, .chip');
+    let retryUntil = 0;
+
+    function startCooldown(seconds) {
+      retryUntil = Date.now() + seconds * 1000;
+      queryButtons.forEach(button => { button.disabled = true; });
+      const update = () => {
+        const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+        metaEl.textContent = remaining ? `Retry available in ${remaining} seconds.` : 'You can retry your question now.';
+        if (!remaining) {
+          clearInterval(timer);
+          queryButtons.forEach(button => { button.disabled = false; });
+        }
+      };
+      const timer = setInterval(update, 1000);
+      update();
+    }
 
     document.querySelectorAll('.chip').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -128,6 +159,7 @@ async def index() -> str:
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (Date.now() < retryUntil) return;
       ansEl.textContent = '';
       metaEl.hidden = false;
       metaEl.textContent = 'Routing & running agents in parallel...';
@@ -160,7 +192,10 @@ async def index() -> str:
           if (evt === 'metadata') metaEl.textContent = JSON.stringify(parsed, null, 2);
           else if (evt === 'token') ansEl.textContent += parsed.text;
           else if (evt === 'done') metaEl.textContent += '\\nTotal Latency: ' + parsed.total_latency_ms + ' ms';
-          else if (evt === 'error') ansEl.textContent = 'Error: ' + parsed.error;
+          else if (evt === 'error') {
+            ansEl.textContent = 'Error: ' + parsed.error;
+            if (parsed.retry_after > 0) startCooldown(parsed.retry_after);
+          }
         }
       }
     });

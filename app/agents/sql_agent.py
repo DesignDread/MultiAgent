@@ -6,7 +6,7 @@ import aiosqlite
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.llm.gemini_client import GeminiClient, gemini_client
+from app.llm.gemini_client import GeminiClient, GeminiQuotaError, gemini_client
 from app.models import AgentResult
 
 FORBIDDEN_SQL = re.compile(
@@ -106,6 +106,8 @@ class SQLDatabaseAgent:
                 sources=[f"SQLite:{self._db_path}"],
                 latency_ms=(time.perf_counter() - t0) * 1000,
             )
+        except GeminiQuotaError:
+            raise
         except Exception as exc:
             return AgentResult(
                 agent_name="SQLDatabaseAgent",
