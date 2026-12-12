@@ -1,4 +1,18 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+class QueryRequest(BaseModel):
+    """Incoming user query payload."""
+
+    query: str = Field(min_length=2, max_length=2000)
+
+    @field_validator("query")
+    @classmethod
+    def strip_and_validate(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Query must contain at least 2 non-whitespace characters.")
+        return cleaned
 
 
 class RouteDecision(BaseModel):
